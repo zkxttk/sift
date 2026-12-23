@@ -1,0 +1,290 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --el-color-primary: #176858;
+  --el-color-primary-light-3: #388e7b;
+  --el-color-primary-light-9: #edf8f4;
+  background: #f3f6f7;
+  color: #182f36;
+  font:
+    14px/1.65 Inter,
+    "Microsoft Yahei",
+    sans-serif;
+}
+a {
+  color: #116859;
+  text-decoration: none;
+  cursor: pointer;
+}
+aside {
+  width: 206px;
+  background: #112c30;
+  color: #e1f4ee;
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 14px;
+  overflow: auto;
+}
+aside a {
+  color: #bfd0d0;
+  border-radius: 9px;
+  padding: 9px 14px;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+aside a:hover,
+.active {
+  background: #23494a;
+  color: #fff;
+}
+i {
+  font: 20px monospace;
+  width: 22px;
+  text-align: center;
+}
+.active i {
+  color: #9fe7bc;
+}
+.brand {
+  color: white;
+  font-size: 24px;
+  letter-spacing: 3px;
+  font-weight: 750;
+}
+.brand b {
+  background: #adf4c0;
+  color: #112c30;
+  border-radius: 9px;
+  font: 700 23px/34px Georgia;
+  width: 34px;
+  text-align: center;
+}
+aside small,
+footer {
+  color: #89a7a7;
+  margin: 20px 15px 8px;
+  letter-spacing: 1px;
+}
+footer {
+  margin-top: auto;
+  padding-top: 30px;
+  font-size: 11px;
+}
+em {
+  font-style: normal;
+  background: #baf1c4;
+  color: #163331;
+  padding: 0 7px;
+  border-radius: 12px;
+  margin-left: auto;
+}
+main {
+  margin-left: 206px;
+}
+header,
+.spread,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header,
+.spread {
+  justify-content: space-between;
+}
+header {
+  background: #fff;
+  height: 68px;
+  padding: 0 4%;
+  border-bottom: 1px solid #dfebeb;
+}
+section {
+  max-width: 1460px;
+  padding: 28px 4%;
+  margin: auto;
+}
+h1 {
+  font-size: 27px;
+  letter-spacing: 0.5px;
+  margin: 0 0 6px;
+}
+h2 {
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+h3 {
+  font-size: 15px;
+  margin: 12px 0;
+}
+p,
+small,
+.muted {
+  color: #677e85;
+}
+p {
+  margin: 5px 0 12px;
+}
+.box,
+.hero,
+.metric {
+  background: white;
+  border-radius: 15px;
+  border: 1px solid #dfe9ea;
+  padding: 22px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: #153e40;
+  color: white;
+  padding: 28px 32px;
+  margin-top: 0;
+}
+.hero p {
+  color: #c5e0d9;
+}
+.hero small {
+  color: #a7ebbf;
+  letter-spacing: 3px;
+}
+.hero:after {
+  content: "";
+  position: absolute;
+  width: 320px;
+  height: 320px;
+  right: -45px;
+  top: -95px;
+  border: 1px solid #629887;
+  transform: rotate(35deg);
+  border-radius: 38%;
+  box-shadow:
+    0 0 0 18px #ffffff09,
+    0 0 0 36px #ffffff0a,
+    0 0 0 54px #ffffff08;
+  pointer-events: none;
+}
+.grid,
+.split,
+.metrics {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.split {
+  grid-template-columns: 1fr 1fr;
+}
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+.metric b {
+  font-size: 26px;
+  display: block;
+  margin-top: 6px;
+}
+.metric {
+  margin: 6px 0;
+}
+.line > .el-input,
+.line > .el-select {
+  width: 165px;
+}
+.el-form-item .el-input,
+.el-form-item .el-select {
+  width: 100%;
+}
+.el-button + .el-button {
+  margin-left: 0;
+}
+.el-button {
+  border-radius: 8px;
+}
+.el-table {
+  margin-top: 14px;
+  --el-table-header-bg-color: #f4f8f8;
+  --el-table-row-hover-bg-color: #f3faf7;
+}
+.el-table .el-table__cell {
+  padding: 13px 0;
+}
+.el-pagination {
+  margin-top: 20px;
+  justify-content: end;
+}
+.el-dialog {
+  max-width: 92vw;
+}
+.auth {
+  max-width: 460px;
+  margin: 5vh auto;
+  padding: 36px;
+}
+.code textarea,
+pre {
+  font:
+    14px/1.7 Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #112c30;
+  color: #dff7ee;
+  padding: 16px;
+  border-radius: 10px;
+}
+.prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.full {
+  width: 100%;
+}
+.ok {
+  color: #10855c;
+}
+.bad {
+  color: #b34e31;
+}
+.el-checkbox {
+  margin-right: 12px;
+}
+@media (max-width: 850px) {
+  aside {
+    position: static;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px;
+    white-space: nowrap;
+  }
+  aside small,
+  footer,
+  header small {
+    display: none;
+  }
+  main {
+    margin: 0;
+  }
+  .split {
+    grid-template-columns: 1fr;
+  }
+  section {
+    padding: 16px;
+  }
+  .box {
+    padding: 15px;
+  }
+  header {
+    height: auto;
+    min-height: 56px;
+  }
+  .hero:after {
+    display: none;
+  }
+}

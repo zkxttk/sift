@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.ExchangeMapper">
+  <select id="findTag" resultType="map">
+    select id from algorithm where title=#{title}
+  </select>
+
+  <select id="countDuplicateProblems" resultType="int">
+    select count(*) from problem where creator=#{creatorId} and title=#{title} and deleted_at is null
+  </select>
+
+  <select id="exportProblem" resultType="map">
+    select title,desc_path,difficulty,time_ms,memory_mb,is_public
+      from v_problem_export
+      where id=#{problemId}
+      and (is_public=1 or creator=#{userId})
+  </select>
+
+  <select id="listTags" resultType="string">
+    select a.title from label l join algorithm a on a.id=l.algorithm_id
+      where l.problem_id=#{problemId}
+      order by a.id
+  </select>
+
+  <select id="listCases" resultType="map">
+    select * from test_case where problem_id=#{problemId} and (is_sample=1 or #{includeCases}=1) order by seq
+  </select>
+
+  <select id="exportRating" resultType="map">
+    select s.stu_id,r.rating_deta from register r
+      left join student s on r.user_id=s.user_id
+      where r.user_id=#{userId}
+      and r.contest_id=#{contestId}
+  </select>
+
+  <update id="finishImport">
+    CALL sp_import_problem(#{pid}, #{creator}, #{published})
+  </update>
+</mapper>

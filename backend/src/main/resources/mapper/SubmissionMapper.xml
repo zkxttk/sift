@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.SubmissionMapper">
+  <sql id="submissionView">
+    select s.id,s.user_id userId,s.problem_id problemId,s.contest_id contestId,s.kind,s.lang,s.status,s.submit_time submitTime,s.version_no versionNo
+      from submit s
+  </sql>
+
+  <select id="lockUser" resultType="map">
+    select status from user where id=#{userId} and status&lt;>2 and deleted_at is null for update
+  </select>
+
+  <select id="findDuplicate" resultType="map">
+    select * from submit where user_id=#{userId} and request_id=#{requestId}
+  </select>
+
+  <select id="lockMembership" resultType="map">
+    select id from membership where active_user=#{userId} for update
+  </select>
+
+  <select id="lockProblem" resultType="map">
+    select id from problem where id=#{problemId} for update
+  </select>
+
+  <select id="listSubmissions" resultType="map">
+    <include refid="submissionView"/> where s.user_id=#{userId}
+      and (#{problemId} is null or s.problem_id=#{problemId})
+      and (#{contestId} is null or s.contest_id=#{contestId})
+      and (#{kind} is null or kind=#{kind})
+      and (#{status} is null or status=#{status})
+      and (#{language} is null or lang=#{language})
+      order by s.id desc
+  </select>
+
+  <select id="findSubmission" resultType="map">
+    select * from v_submission_detail where id=#{submissionId}
+  </select>
+
+  <select id="sourceKey" resultType="map">
+    select user_id,submit_code_path from submit where id=#{submissionId}
+  </select>
+
+  <select id="findContest" resultType="map">
+    select contest_id,kind from submit where id=#{submissionId}
+  </select>
+
+  <select id="contestSubmissions" resultType="integer">
+    select id from submit where contest_id=#{contestId} and kind='CONTEST' order by id
+  </select>
+
+  <update id="invalidateSettlement">
+    update contest set finalized_at=null where id=#{contestId}
+  </update>
+
+  <select id="submitCode" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_submit_code(#{uid}, #{pid}, #{cid}, #{sourceKey}, #{lang}, #{kind}, #{mid}, #{requestId}, #{eligible})
+  </select>
+
+  <select id="rejudge" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_rejudge(#{sid}, #{cid})
+  </select>
+</mapper>

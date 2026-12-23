@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.ContestMapper">
+  <sql id="contestView">
+    select c.*,(select count(*) from register where contest_id=c.id and state='APPROVED') registered,
+      r.state myState,r.rating_reason ratingReason
+    from v_contest_detail c left join register r on r.contest_id=c.id and r.user_id=#{userId}
+    where 1=1
+  </sql>
+
+  <select id="findContest" resultType="map">
+    <include refid="contestView"/> and c.id=#{contestId}<if test="lock"> FOR UPDATE</if>
+  </select>
+
+  <select id="listContests" resultType="map">
+    <include refid="contestView"/> order by c.contestBeginTime desc,c.id desc
+  </select>
+
+  <select id="findDescription" resultType="map">
+    select desc_path from contest where id=#{contestId}
+  </select>
+
+  <select id="listLanguages" resultType="integer">
+    select lang from contest_lang where contest_id=#{contestId} order by lang
+  </select>
+
+  <select id="listEntries" resultType="map">
+    select id seq,problem_id problemId,title from contest_problem where contest_id=#{contestId} order by id
+  </select>
+
+  <delete id="clearEntries">
+    delete from contest_problem where contest_id=#{contestId}
+  </delete>
+
+  <delete id="clearLanguages">
+    delete from contest_lang where contest_id=#{contestId}
+  </delete>
+
+  <insert id="insertContest">
+    insert into contest set title=#{title},creator=#{creatorId},desc_path=#{descriptionKey},group_id=#{groupId},is_public=#{published},frozen_time=#{frozenTime},register_begin_time=#{registerBegin},register_end_time=#{registerEnd},contest_begin_time=#{contestBegin},contest_end_time=#{contestEnd}
+  </insert>
+
+  <update id="updateContest">
+    update contest set title=#{title},creator=#{creatorId},desc_path=#{descriptionKey},group_id=#{groupId},is_public=#{published},frozen_time=#{frozenTime},register_begin_time=#{registerBegin},register_end_time=#{registerEnd},contest_begin_time=#{contestBegin},contest_end_time=#{contestEnd}
+      where id=#{contestId}
+  </update>
+
+  <insert id="insertLanguage">
+    insert into contest_lang values(#{contestId},#{language})
+  </insert>
+
+  <select id="findAvailableProblem" resultType="map">
+    select title from problem where id=#{problemId}
+      and deleted_at is null
+      and (creator=#{creatorId} or is_public=1)
+  </select>
+
+  <insert id="insertEntry">
+    insert into contest_problem(contest_id,id,problem_id,title)
+      values(#{contestId},#{seq},#{problemId},#{title})
+  </insert>
+
+  <update id="deleteDraft">
+    update contest set deleted_at=now(3) where id=#{contestId}
+  </update>
+
+  <update id="updateRating">
+    update contest set is_rated=#{rated},rating_limit=#{ratingLimit},rated_by=#{adminId},rated_at=if(#{rated},now(3),null)
+      where id=#{contestId}
+  </update>
+
+  <select id="lockTeam" resultType="map">
+    select id from `group` where id=#{groupId} for update
+  </select>
+
+  <update id="cancel">
+    update contest set state='CANCELLED',makeup_open=0 where id=#{contestId}
+  </update>
+
+  <update id="endEarly">
+    update contest set frozen_time=least(frozen_time,timestampdiff(minute,contest_begin_time,now(3))),contest_end_time=now(3)
+      where id=#{contestId}
+  </update>
+
+  <update id="archive">
+    update contest set state='ARCHIVED' where id=#{contestId}
+  </update>
+
+  <update id="openMakeup">
+    update contest set makeup_open=1 where id=#{contestId}
+  </update>
+
+  <select id="lockMembership" resultType="map">
+    select id from membership where active_user=#{userId} and group_id=#{groupId} for update
+  </select>
+
+  <insert id="saveRegistration">
+    insert into register(user_id,contest_id,membership_id,state)
+      values(#{userId},#{contestId},#{membershipId},#{state})
+      on duplicate key update membership_id=#{membershipId},state=#{state}
+  </insert>
+
+  <select id="listRegistrations" resultType="map">
+    select r.user_id userId,u.nkname nickname,r.state
+      from register r
+      join user u on r.user_id=u.id
+      where r.contest_id=#{contestId}
+      order by r.user_id
+  </select>
+
+  <insert id="invite">
+    insert into register(user_id,contest_id,membership_id,state) select user_id,#{contestId},id,'INVITED'
+      from membership
+      where active_user=#{userId}
+      and group_id=#{groupId}
+      and not exists(select 1
+      from register
+      where user_id=#{userId}
+      and contest_id=#{contestId})
+  </insert>
+
+  <select id="lockRegistration" resultType="map">
+    select state from register where contest_id=#{contestId} and user_id=#{userId} for update
+  </select>
+
+  <select id="problemTitle" resultType="map">
+    select title from contest_problem where contest_id=#{contestId} and problem_id=#{problemId}
+  </select>
+
+  <select id="ratingHistory" resultType="map">
+    select r.contest_id contestId,c.title,r.rating_before ratingBefore,r.rating_deta ratingDelta,r.rating_reason ratingReason,r.final_rank finalRank,c.final_version finalVersion
+      from register r
+      join contest c on c.id=r.contest_id
+      where r.user_id=#{userId}
+      and c.finalized_at is not null
+      order by c.contest_end_time desc
+  </select>
+
+  <select id="publish" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_publish_contest(#{cid}, #{actor})
+  </select>
+
+  <select id="reviewRegistration" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_review_registration(#{state}, #{reason}, #{cid}, #{uid}, #{admin})
+  </select>
+</mapper>

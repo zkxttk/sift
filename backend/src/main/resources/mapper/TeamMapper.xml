@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.TeamMapper">
+  <select id="searchStudents" resultType="map">
+    select u.id userId,u.name,s.stu_id stuId,s.school
+      from student s
+      join user u on u.id=s.user_id
+      where u.role=0
+      and u.status&lt;>2
+      and u.deleted_at is null
+      and (#{unassigned}=0 or s.group_id is null)
+      and concat(u.name,s.stu_id,s.school) like concat('%',#{keyword},'%')
+      order by u.id
+  </select>
+
+  <select id="searchTeachers" resultType="map">
+    select u.id userId,u.name,t.teacher_id teacherId,t.school
+      from teacher t
+      join user u on u.id=t.user_id
+      where role=1
+      and status=0
+      and deleted_at is null
+      and concat(u.name,t.teacher_id) like concat('%',#{keyword},'%')
+      order by u.id
+  </select>
+
+  <insert id="insertTeam">
+    insert into `group`(name,captain_id) values(#{name},#{captainId})
+  </insert>
+
+  <update id="renameTeam">
+    update `group` set name=#{name} where id=#{groupId} and captain_id=#{captainId} and deleted_at is null
+  </update>
+
+  <select id="lockCaptain" resultType="map">
+    select captain_id from `group` where id=#{groupId} and deleted_at is null for update
+  </select>
+
+  <select id="lockStudent" resultType="map">
+    select s.group_id,u.status from student s
+      join user u on s.user_id=u.id
+      where s.user_id=#{userId}
+      and u.role=0
+      and u.deleted_at is null for update
+  </select>
+
+  <select id="countActiveMembers" resultType="int">
+    select count(*) from membership where group_id=#{groupId} and left_at is null
+  </select>
+
+  <select id="lockActiveTeam" resultType="map">
+    select id from `group` where id=#{groupId} and deleted_at is null for update
+  </select>
+
+  <insert id="insertApplication">
+    insert into group_apply(group_id,user_id) values(#{groupId},#{userId})
+  </insert>
+
+  <select id="pendingApplications" resultType="map">
+    select a.id,a.user_id userId,u.name,s.stu_id stuId,s.school
+      from group_apply a
+      join user u on u.id=a.user_id
+      join student s on s.user_id=u.id
+      where a.group_id=#{groupId}
+      and a.state='PENDING'
+      order by a.id
+  </select>
+
+  <select id="findApplicant" resultType="map">
+    select user_id from group_apply where id=#{applicationId} and group_id=#{groupId}
+  </select>
+
+  <select id="countEligibleTeachers" resultType="int">
+    select count(*) from teacher t join user u on u.id=t.user_id
+      where t.user_id=#{teacherId}
+      and u.role=1
+      and status=0
+      and deleted_at is null
+  </select>
+
+  <update id="transferCaptain">
+    update `group` set captain_id=#{teacherId} where id=#{groupId}
+  </update>
+
+  <select id="countUnfinishedContests" resultType="int">
+    select count(*) from contest where group_id=#{groupId} and state='PUBLISHED' and contest_end_time>now(3)
+  </select>
+
+  <select id="lockMember" resultType="map">
+    select user_id from student where user_id=#{userId} and group_id=#{groupId} for update
+  </select>
+
+  <select id="lockTeam" resultType="map">
+    select id from `group` where id=#{groupId} for update
+  </select>
+
+  <update id="endMembership">
+    update membership set left_at=now(3) where active_user=#{userId} and group_id=#{groupId}
+  </update>
+
+  <update id="deleteMemberDrafts">
+    update contest set deleted_at=now(3) where group_id=#{groupId} and creator=#{userId} and state='DRAFT'
+  </update>
+
+  <select id="memberIds" resultType="integer">
+    select user_id from student where group_id=#{groupId} order by user_id
+  </select>
+
+  <update id="closeTeamApplications">
+    update group_apply set state='CLOSED' where group_id=#{groupId} and state='PENDING'
+  </update>
+
+  <update id="deleteTeamDrafts">
+    update contest set deleted_at=now(3) where group_id=#{groupId} and state='DRAFT'
+  </update>
+
+  <update id="deleteTeam">
+    update `group` set deleted_at=now(3) where id=#{groupId}
+  </update>
+
+  <select id="teams" resultType="map">
+  select g.id,g.name,g.captain_id captainId,g.capacity,u.nkname captain,1+(select count(*) from membership m where m.group_id=g.id and left_at is null) memberCount
+  from `group` g join user u on u.id=g.captain_id where g.deleted_at is null and g.name like concat('%',#{keyword},'%') order by g.id
+  </select>
+
+  <select id="members" resultType="map">
+  select t.user_id userId,m.nickname,t.points,m.joined_at joinedAt,rank() over(order by t.points desc) as `rank`,
+  (select count(*) from v_makeup v where v.membership_id=m.id) total,(select count(*) from v_makeup v where v.membership_id=m.id and done_at is not null) done
+  from v_team_score t join v_team_member m on m.user_id=t.user_id and m.group_id=t.group_id
+      where t.group_id=#{gid} order by t.points desc,t.user_id
+  </select>
+
+  <update id="joinTeam">
+    CALL sp_join_team(#{gid}, #{uid}, #{actor}, NULL)
+  </update>
+
+  <select id="reviewApplication" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_review_application(#{state}, #{actor}, #{aid}, #{gid})
+  </select>
+</mapper>

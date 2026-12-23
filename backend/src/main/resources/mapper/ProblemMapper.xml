@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.ProblemMapper">
+  <select id="countFrozenContests" resultType="int">
+    select count(*) from contest c where <include refid="cn.sift.mapper.CommonMapper.freezeWindow"/>
+  </select>
+
+  <select id="authorizedContest" resultType="map">
+    select c.group_id,g.captain_id from contest c
+      join register r on r.contest_id=c.id
+      left join `group` g on g.id=c.group_id
+      where c.id=#{contestId}
+      and r.user_id=#{userId}
+      and r.state='APPROVED'
+      and c.state in ('PUBLISHED','ARCHIVED')
+      and now(3)>=c.contest_begin_time
+  </select>
+
+  <select id="findDescription" resultType="map">
+    select desc_path from problem where id=#{problemId}
+  </select>
+
+  <select id="listAccessContests" resultType="map">
+    select c.id,now(3)&lt;c.contest_end_time running
+      from contest c
+      join contest_problem cp on cp.contest_id=c.id
+      join register r on r.contest_id=c.id
+      where cp.problem_id=#{problemId}
+      and r.user_id=#{userId}
+      and r.state='APPROVED'
+      and c.state in ('PUBLISHED','ARCHIVED')
+      and now(3)>=c.contest_begin_time
+      and (c.is_public=1 or exists(select 1
+      from membership m
+      where m.id=r.membership_id
+      and m.active_user=r.user_id) or exists(select 1
+      from `group` g
+      where g.id=c.group_id
+      and g.captain_id=r.user_id))
+  </select>
+
+  <select id="countMakeups" resultType="int">
+    select count(*) from v_makeup where user_id=#{userId} and problem_id=#{problemId}
+  </select>
+
+  <select id="countHiddenCases" resultType="int">
+    select count(*) from test_case where problem_id=#{problemId} and is_sample=0
+  </select>
+
+  <select id="lockProblem" resultType="map">
+    select creator from problem where id=#{problemId} and deleted_at is null for update
+  </select>
+
+  <select id="countSubmissions" resultType="int">
+    select count(*) from submit where problem_id=#{problemId}
+  </select>
+
+  <select id="countPublishedEntries" resultType="int">
+    select count(*) from contest_problem cp
+      join contest c on cp.contest_id=c.id
+      where cp.problem_id=#{problemId}
+      and c.state&lt;>'DRAFT'
+  </select>
+
+  <update id="deleteProblem">
+    update problem set deleted_at=now(3) where id=#{problemId} and (creator=#{userId} or #{role}=2)
+  </update>
+
+  <select id="hiddenCases" resultType="map">
+    select seq-10000 seq,input_path,output_path
+      from test_case
+      where problem_id=#{problemId}
+      and is_sample=0
+      order by seq
+  </select>
+
+  <select id="listTags" resultType="map">
+    select id,title from algorithm order by id
+  </select>
+
+  <insert id="insertTag">
+    insert into algorithm(title) values(#{title})
+  </insert>
+
+  <update id="updateTag">
+    update algorithm set title=#{title} where id=#{tagId}
+  </update>
+
+  <delete id="deleteTag">
+    delete from algorithm where id=#{tagId}
+  </delete>
+
+  <select id="listTutorials" resultType="map">
+    select id,creator,tutorial_path,publish_time publishTime
+      from tutorial
+      where problem_id=#{problemId}
+      and deleted_at is null
+      order by id desc
+  </select>
+
+  <insert id="insertTutorial">
+    insert into tutorial(problem_id,creator,tutorial_path,publish_time)
+      values(#{problemId},#{userId},#{bodyKey},now(3))
+  </insert>
+
+  <select id="tutorialProblem" resultType="map">
+    select problem_id from tutorial where id=#{tutorialId}
+  </select>
+
+  <update id="updateTutorial">
+    update tutorial set tutorial_path=#{bodyKey}
+      where id=#{tutorialId}
+      and creator=#{userId}
+      and deleted_at is null
+  </update>
+
+  <update id="deleteTutorial">
+    update tutorial set deleted_at=now(3) where id=#{tutorialId} and (creator=#{userId} or #{role}=2)
+  </update>
+
+  <select id="listMakeups" resultType="map">
+    select v.contest_id contestId,v.problem_id problemId,p.title,p.difficulty,v.done_at doneAt,v.done_at is not null done
+      from v_makeup v
+      join problem p on p.id=v.problem_id
+      where v.user_id=#{userId}
+      and (#{contestId} is null or v.contest_id=#{contestId})
+      and (#{difficulty} is null or p.difficulty=#{difficulty})
+      order by v.contest_id desc,p.id
+  </select>
+
+  <select id="tagIds" resultType="integer">
+    select algorithm_id from label where problem_id=#{problemId}
+  </select>
+
+  <select id="problems" resultType="map">
+  select * from (
+  select p.id,p.title,p.creator creatorId,p.difficulty,p.is_public isPublic,p.time_ms timeMs,p.memory_mb memoryMb,
+  p.tags,if(#{frozen},null,p.submit_cnt) submitCount,if(#{frozen},null,p.pass_rate) passRate,
+  exists(select 1 from v_effective_submission s where s.user_id=#{uid} and s.problem_id=p.id and s.status=0) passed
+  from v_problem_detail p where (p.deleted_at is null or #{contestId} is not null)
+  and (p.is_public=1 or p.creator=#{uid} or exists(
+  select 1 from contest_problem cp join contest c on cp.contest_id=c.id join register r on c.id=r.contest_id
+  where cp.problem_id=p.id and r.user_id=#{uid} and r.state='APPROVED' and c.state in ('PUBLISHED','ARCHIVED') and now(3)>=c.contest_begin_time
+  and (c.is_public=1 or exists(select 1 from `group` g left join membership m on m.group_id=g.id and m.active_user=#{uid}
+  where g.id=c.group_id and g.deleted_at is null and (g.captain_id=#{uid} or m.id=r.membership_id)))))
+  <if test="pid!=null">and p.id=#{pid}</if>
+  <if test="contestId!=null">and exists(select 1 from contest_problem cp where cp.contest_id=#{contestId} and cp.problem_id=p.id)</if>
+  <if test="keyword!=null">and p.title like concat('%',#{keyword},'%')</if>
+  <if test="difficulty!=null">and p.difficulty=#{difficulty}</if>
+  <if test="creatorId!=null">and p.creator=#{creatorId}</if>
+  <foreach collection="tagIds" item="t" nullable="true">and exists(select 1 from label where problem_id=p.id and algorithm_id=#{t})</foreach>
+  ) q
+  <if test="passed!=null">where passed=#{passed}</if>
+  order by <choose><when test="sort=='passRate'">passRate</when><when test="sort=='difficulty'">difficulty</when><when test="sort=='submitCount'">submitCount</when><otherwise>id</otherwise></choose>
+  <if test="order=='desc'">desc</if>,id
+  </select>
+
+  <select id="saveProblem" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_save_problem(#{pid}, #{creator}, #{title}, #{path}, #{published}, #{difficulty}, #{timeMs}, #{memoryMb}, #{tags})
+  </select>
+
+  <update id="replaceCases">
+    CALL sp_replace_cases(#{pid}, #{sample}, #{points})
+  </update>
+</mapper>

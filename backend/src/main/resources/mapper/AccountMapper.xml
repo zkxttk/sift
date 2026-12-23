@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.AccountMapper">
+  <sql id="userView">
+    select id,username,name,nickname,profile,role,status,school,stuId,teacherId,rating,groupId
+    from v_user_detail u where 1=1
+  </sql>
+
+  <select id="countAdmins" resultType="int">
+    select count(*) from admin a join user u on a.user_id=u.id where u.role=2 and u.deleted_at is null
+  </select>
+
+  <select id="countProblems" resultType="int">
+    select count(*) from problem
+  </select>
+
+  <insert id="insertSample">
+    insert into problem(creator,title,desc_path,is_public,difficulty)
+      values(#{userId},#{title},#{descriptionKey},1,1)
+  </insert>
+
+  <select id="lockRegistration" resultType="map">
+    select id from queue_control where id=1 for update
+  </select>
+
+  <insert id="insertStudent">
+    insert into student(user_id,stu_id,school) values(#{userId},#{studentNumber},#{school})
+  </insert>
+
+  <insert id="insertTeacher">
+    insert into teacher values(#{userId},#{teacherNumber},#{school})
+  </insert>
+
+  <select id="lockLogin" resultType="map">
+    select u.*,now(3) dbNow from user u left join student s on s.user_id=u.id
+      and u.role=0
+      where (u.username=#{identifier} or s.stu_id=#{identifier})
+      and deleted_at is null for update
+  </select>
+
+  <select id="findUser" resultType="map">
+    <include refid="userView"/>and u.id=#{userId}
+  </select>
+
+  <update id="updateProfile">
+    update user set nkname=coalesce(#{nickname},nkname),profile=#{profile} where id=#{userId}
+  </update>
+
+  <select id="lockPassword" resultType="string">
+    select pwd from user where id=#{userId} for update
+  </select>
+
+  <update id="updatePassword">
+    update user set pwd=#{passwordHash} where id=#{userId}
+  </update>
+
+  <select id="listUsers" resultType="map">
+    <include refid="userView"/>and (#{role} is null or u.role=#{role})
+      and (#{status} is null or u.status=#{status})
+      and concat(u.name,u.username,u.nickname) like concat('%',#{keyword},'%')
+      and u.search_school like concat('%',#{school},'%')
+      order by u.id
+  </select>
+
+  <update id="updateStatus">
+    update user set status=#{status} where id=#{userId} and deleted_at is null
+  </update>
+
+  <update id="deleteUser">
+    update user set deleted_at=now(3) where id=#{userId}
+  </update>
+
+  <select id="lockRole" resultType="map">
+    select role from user where id=#{userId} and deleted_at is null for update
+  </select>
+
+  <select id="countOtherAdmins" resultType="int">
+    select count(*) from user where role=2 and status&lt;>2 and deleted_at is null and id&lt;>#{userId}
+  </select>
+
+  <select id="countMemberships" resultType="int">
+    select count(*) from membership where active_user=#{userId}
+  </select>
+
+  <select id="countOwnedTeams" resultType="int">
+    select count(*) from `group` where captain_id=#{userId} and deleted_at is null
+  </select>
+
+  <select id="countOpenContests" resultType="int">
+    select count(*) from contest c left join register r on c.id=r.contest_id
+      and r.user_id=#{userId}
+      where (c.creator=#{userId} or r.user_id is not null)
+      and c.deleted_at is null
+      and c.state in ('DRAFT','PUBLISHED')
+      and c.finalized_at is null
+  </select>
+
+  <update id="updateDetails">
+    update user set name=coalesce(#{name},name),nkname=coalesce(#{nickname},nkname),profile=coalesce(#{profile},profile)
+      where id=#{userId}
+  </update>
+
+  <update id="updateSchool">
+    update <choose><when test="student">student</when><otherwise>teacher</otherwise></choose>
+      set school=#{school}
+      where user_id=#{userId}
+  </update>
+
+  <select id="countApplications" resultType="int">
+    select count(*) from group_apply where user_id=#{userId} and state='PENDING'
+  </select>
+
+  <select id="countUsername" resultType="int">
+    select count(*) from user where username=#{username}
+  </select>
+
+  <select id="countStudent" resultType="int">
+    select count(*) from student where user_id=#{userId}
+  </select>
+
+  <update id="updateStudent">
+    update student set stu_id=#{studentNumber},school=#{school} where user_id=#{userId}
+  </update>
+
+  <select id="countTeacher" resultType="int">
+    select count(*) from teacher where user_id=#{userId}
+  </select>
+
+  <update id="updateTeacher">
+    update teacher set teacher_id=#{teacherNumber},school=#{school} where user_id=#{userId}
+  </update>
+
+  <insert id="ensureAdmin">
+    insert into admin values(#{userId}) on duplicate key update user_id=user_id
+  </insert>
+
+  <update id="updateRole">
+    update user set role=#{role} where id=#{userId}
+  </update>
+
+  <select id="listAuditLogs" resultType="map">
+    select id,actor_id actorId,action,target,detail,created_at createdAt
+      from audit_log
+      where (#{userId} is null or actor_id=#{userId})
+      and action like concat('%',#{action},'%')
+      order by id desc
+  </select>
+
+  <select id="listLoginLogs" resultType="map">
+    select id,user_id userId,identifier,ip,result,created_at createdAt
+      from login_log
+      where (#{userId} is null or user_id=#{userId})
+      order by id desc
+  </select>
+
+  <select id="createUser" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_create_user(#{username}, #{name}, #{nickname}, #{hash}, #{role}, #{identityNo}, #{school})
+  </select>
+
+  <select id="recordLogin" resultType="map" affectData="true" flushCache="true" useCache="false">
+    CALL sp_record_login(#{uid}, #{key}, #{ip}, #{result})
+  </select>
+</mapper>

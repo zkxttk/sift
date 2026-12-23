@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.JudgeMapper">
+  <insert id="updateHeartbeat">
+    insert into judge_node(node_name,heartbeat_at)
+      values('Judge0',if(#{online},now(3),null))
+      on duplicate key update heartbeat_at=if(#{online},now(3),heartbeat_at)
+  </insert>
+
+  <insert id="insertOfflineAlert">
+    insert into message(reciver,kind,event_key,content) select u.id,'OFFLINE',concat('Judge0-',coalesce(heartbeat_at,'never')),'隔离评测服务未连接，队列已保留'
+      from user u cross
+      join judge_node j
+      where u.role=2
+      and u.deleted_at is null
+      and j.node_name='Judge0'
+      and (heartbeat_at is null or heartbeat_at&lt;now(3)-interval 30 second)
+      on duplicate key update content=message.content
+  </insert>
+
+  <update id="renewLease">
+    update judge_job set lease_until=now(3)+interval 60 second
+      where submit_id=#{submissionId}
+      and version_no=#{version}
+      and attempt=#{attempt}
+      and node_id=#{nodeId}
+      and status=7
+      and lease_until>now(3)
+  </update>
+
+  <update id="recoverExpiredJobs">
+    update judge_job j join submit s on s.id=j.submit_id
+      and s.version_no=j.version_no
+      set s.status=if(j.attempt>=3,8,6),j.status=if(j.attempt>=3,8,6),j.lease_until=null,j.finished_at=if(j.attempt>=3,now(3),null),j.diagnostic='节点租约已过期'
+      where j.status=7
+      and j.lease_until&lt;=now(3)
+  </update>
+
+  <select id="listCases" resultType="map">
+    select id,input_path,output_path from test_case where problem_id=#{problemId} order by seq
+  </select>
+
+  <select id="claimJob" resultType="map" affectData="true" flushCache="true" useCache="false">
+    CALL sp_claim_judge_job(#{nodeName})
+  </select>
+
+  <update id="finishJob">
+    CALL sp_finish_judge_job(#{sid}, #{version}, #{attempt}, #{node}, #{verdict}, #{cases})
+  </update>
+</mapper>

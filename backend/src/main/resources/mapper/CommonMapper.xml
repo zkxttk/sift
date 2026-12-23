@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.CommonMapper">
+  <sql id="freezeWindow">
+    c.state='PUBLISHED' and now(3)>=timestampadd(minute,-c.frozen_time,c.contest_end_time)
+      and now(3)&lt;c.contest_end_time
+  </sql>
+
+  <select id="lastInsertId" resultType="int">
+    select last_insert_id()
+  </select>
+
+  <select id="findSessionUser" resultType="map">
+    select id,role,status,pwd from user where id=#{userId} and deleted_at is null and status&lt;>2
+  </select>
+
+  <insert id="insertAudit">
+    insert into audit_log(actor_id,action,target,detail) values(#{actorId},#{action},#{target},#{detail})
+  </insert>
+
+  <insert id="insertMessage">
+    insert into message(reciver,kind,event_key,content,target_id)
+      values(#{userId},#{kind},#{eventKey},#{content},#{targetId})
+      on duplicate key update id=id
+  </insert>
+
+  <select id="countMembership" resultType="int">
+    select count(*) from `group` g left join student s on s.group_id=g.id
+      and s.user_id=#{userId}
+      where g.id=#{groupId}
+      and g.deleted_at is null
+      and (g.captain_id=#{userId} or s.user_id is not null)
+  </select>
+
+  <select id="countCaptain" resultType="int">
+    select count(*) from `group` where id=#{groupId} and captain_id=#{userId} and deleted_at is null
+  </select>
+
+  <select id="countFrozenContests" resultType="int">
+    select count(*) from contest c where <include refid="cn.sift.mapper.CommonMapper.freezeWindow"/>
+  </select>
+</mapper>

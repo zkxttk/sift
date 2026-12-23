@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.ScoringMapper">
+  <select id="problemIds" resultType="integer">
+    select problem_id from contest_problem where contest_id=#{contestId} order by problem_id
+  </select>
+
+  <select id="listCells" resultType="map">
+    select r.user_id userId,cp.id seq,cp.problem_id problemId,cp.title,
+    (select count(*) from v_valid v where v.contest_id=r.contest_id
+      and v.user_id=r.user_id
+      and v.problem_id=cp.problem_id
+      and (f.id is null or (v.submit_time,v.id)&lt;=(f.submit_time,f.id))) attempts,
+    f.id is not null passed,timestampdiff(minute,c.contest_begin_time,f.submit_time) firstMinute,
+    f.id=(select ff.id from v_first ff where ff.contest_id=c.id
+      and ff.problem_id=cp.problem_id
+      order by ff.submit_time,ff.id limit 1) firstBlood
+    from register r join contest c on c.id=r.contest_id join contest_problem cp on cp.contest_id=r.contest_id
+    left join v_first f on f.contest_id=r.contest_id and f.user_id=r.user_id and f.problem_id=cp.problem_id
+    where c.id=#{contestId} and r.state='APPROVED' order by r.user_id,cp.id
+  </select>
+
+  <select id="boardMetadata" resultType="map">
+    select final_version finalVersion,if(#{frozen},timestampadd(minute,-frozen_time,contest_end_time),now(3)) asOf,finalized_at is null provisional
+      from contest
+      where id=#{contestId}
+  </select>
+
+  <select id="lockFreezeState" resultType="map">
+    select (<include refid="cn.sift.mapper.CommonMapper.freezeWindow"/>)
+      and frozen_board is null needed
+      from contest c
+      where id=#{contestId} for update
+  </select>
+
+  <update id="saveSnapshot">
+    update contest set frozen_board=#{snapshot} where id=#{contestId}
+  </update>
+
+  <select id="frozenBoard" resultType="map">
+    select cast(frozen_board as char) snapshot
+      from contest c
+      where c.id=#{contestId}
+      and <include refid="cn.sift.mapper.CommonMapper.freezeWindow"/>
+  </select>
+
+  <update id="captureRatings">
+    update register r join contest c on c.id=r.contest_id
+      join student s on s.user_id=r.user_id
+      join user u on u.id=s.user_id
+      set r.rating_before=s.rating
+      where c.state='PUBLISHED'
+      and c.contest_begin_time&lt;=now(3)
+      and r.state in ('APPROVED','INVALID')
+      and u.role=0
+      and r.rating_before is null
+      and c.final_version=0
+  </update>
+
+  <select id="pendingContests" resultType="integer">
+    select id from contest c where (<include refid="cn.sift.mapper.CommonMapper.freezeWindow"/>
+      and frozen_board is null) or (state in ('PUBLISHED','ARCHIVED')
+      and contest_end_time&lt;=now(3)
+      and finalized_at is null)
+      order by contest_end_time,id
+  </select>
+
+  <select id="lockSettlement" resultType="map">
+    select is_rated,rating_limit,final_version,group_id,finalized_at is null
+      and contest_end_time&lt;=now(3)
+      and state in ('PUBLISHED','ARCHIVED') ready
+      from contest
+      where id=#{contestId} for update
+  </select>
+
+  <select id="countUnfinished" resultType="int">
+    select count(*) from submit s join register r on s.user_id=r.user_id
+      and s.contest_id=r.contest_id
+      where s.contest_id=#{contestId}
+      and s.kind='CONTEST'
+      and s.eligible=1
+      and r.state='APPROVED'
+      and s.status>=6
+  </select>
+
+  <select id="listResults" resultType="map">
+    select r.user_id uid,r.state,r.rating_before rating,r.rating_deta oldDelta,v.solved,v.penalty,
+    exists(select 1 from v_valid x where x.contest_id=r.contest_id and x.user_id=r.user_id) submitted,
+    rank() over(order by v.solved desc,v.penalty) positionNo
+    from register r left join v_live_rank v on v.user_id=r.user_id and v.contest_id=r.contest_id
+    where r.contest_id=#{contestId} and r.state in ('APPROVED','INVALID') order by r.user_id
+  </select>
+
+  <select id="board" resultType="map">
+  select v.user_id userId,u.nkname nickname,v.solved,v.penalty,v.position_no as `rank`
+  from v_contest_rank v join user u on u.id=v.user_id where v.contest_id=#{cid} order by v.solved desc,v.penalty,v.user_id
+  </select>
+
+  <update id="refreshStats">
+    CALL sp_refresh_problem_stats(#{pid}, #{cid})
+  </update>
+
+  <update id="finalizeContest">
+    CALL sp_finalize_contest(#{cid}, #{version}, #{results})
+  </update>
+</mapper>

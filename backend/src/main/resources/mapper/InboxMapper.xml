@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.sift.mapper.InboxMapper">
+  <sql id="messageView">
+    select id,kind,content,target_id targetId,recive_time receivedAt,read_at readAt
+      from message
+      where reciver=#{userId}
+      and deleted_at is null
+  </sql>
+
+  <select id="listMessages" resultType="map">
+    <include refid="messageView"/>and (#{kind} is null or kind=#{kind})
+      and (#{unread}=0 or read_at is null)
+      order by id desc
+  </select>
+
+  <select id="findMessage" resultType="map">
+    <include refid="messageView"/>and id=#{messageId}
+  </select>
+
+  <select id="countUnread" resultType="int">
+    select count(*) from message where reciver=#{userId} and deleted_at is null and read_at is null
+  </select>
+
+  <update id="markAllRead">
+    update message set read_at=now(3) where reciver=#{userId} and read_at is null and deleted_at is null
+  </update>
+
+  <update id="markRead">
+    update message set read_at=coalesce(read_at,now(3))
+      where reciver=#{userId}
+      and id=#{messageId}
+      and deleted_at is null
+  </update>
+
+  <update id="deleteMessage">
+    update message set deleted_at=now(3) where reciver=#{userId} and id=#{messageId} and deleted_at is null
+  </update>
+
+  <insert id="insertReminders">
+    insert into message(reciver,kind,event_key,content,target_id) select r.user_id,'REMINDER',concat(c.id,'-',c.contest_begin_time),concat('即将开赛 · ',c.title),c.id
+      from contest c
+      join register r on r.contest_id=c.id
+      where r.state='APPROVED'
+      and c.state='PUBLISHED'
+      and now(3)>=c.contest_begin_time-interval 30 minute
+      and now(3)&lt;c.contest_begin_time
+      on duplicate key update content=message.content
+  </insert>
+
+  <select id="latestMessageId" resultType="int">
+    select coalesce(max(id),0) from message where reciver=#{userId}
+  </select>
+
+  <select id="queueSummary" resultType="map">
+    select count(if(status=6,1,null)) pending,count(if(status=7,1,null)) running,avg(timestampdiff(microsecond,queued_at,started_at)/1000) averageWaitMs
+      from judge_job
+  </select>
+
+  <select id="countRecentSubmissions" resultType="int">
+    select count(*) from submit where submit_time>now(3)-interval 5 minute
+  </select>
+
+  <select id="listNodes" resultType="map">
+    select node_name nodeName,heartbeat_at heartbeatAt from v_judge_monitor
+  </select>
+
+  <select id="queuePaused" resultType="int">
+    select paused+0 from queue_control where id=1
+  </select>
+
+  <select id="recentFailures" resultType="map">
+    select submit_id submitId,version_no versionNo,attempt,diagnostic,finished_at finishedAt
+      from judge_job
+      where status=8
+      order by finished_at desc limit 100
+  </select>
+
+  <update id="updateQueue">
+    update queue_control set paused=#{paused} where id=1
+  </update>
+
+  <select id="sendAnnouncement" resultType="int" affectData="true" flushCache="true" useCache="false">
+    CALL sp_send_announcement(#{sender}, #{content}, #{event})
+  </select>
+</mapper>
